@@ -1,5 +1,7 @@
 # Claims batch system
 
+**Purpose.** This is a sample system for practicing the PBIF (Public Benefit Innovation Fund) legacy modernization process. It stands in for a client's partly modernized mainframe system: a COBOL and JCL batch, plus a .NET web front end that was built on top of it. Everything in it is invented. It is not a real client system, and it holds no real data. Ticket: PBIFL-148.
+
 A small batch claims system for mainframe-style processing. Claims are added, changed, deleted and reported on in a nightly batch job. All data lives in flat datasets. There are no database tables.
 
 ## What it does
