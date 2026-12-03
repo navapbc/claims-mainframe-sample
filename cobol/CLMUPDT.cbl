@@ -1,0 +1,242 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. CLMUPDT.
+      *****************************************************************
+      * CLMUPDT - UPDATE THE CLAIM MASTER
+      *
+      * CLASSIC MASTER/TRANSACTION UPDATE. READS THE OLD MASTER AND
+      * THE ACCEPTED TRANSACTIONS, BOTH IN CLAIM NUMBER ORDER, AND
+      * WRITES A NEW MASTER. THE OLD MASTER IS NEVER CHANGED, SO A
+      * FAILED RUN CAN BE RERUN FROM THE START.
+      *
+      * ADD     CLAIM MUST NOT BE ON THE MASTER (REASON 05)
+      * CHANGE  CLAIM MUST BE ON THE MASTER (REASON 06). POLICY, DATE,
+      *         AMOUNT AND STATUS ARE REPLACED. A BLANK STATUS KEEPS
+      *         THE CURRENT STATUS.
+      * DELETE  CLAIM MUST BE ON THE MASTER (REASON 06). THE CLAIM IS
+      *         LEFT OUT OF THE NEW MASTER.
+      *
+      * SEVERAL TRANSACTIONS FOR ONE CLAIM ARE APPLIED IN SEQUENCE
+      * NUMBER ORDER.
+      *
+      * DD NAMES  OLDMAST  OLD CLAIM MASTER, INPUT
+      *           TRANOK   ACCEPTED TRANSACTIONS, INPUT, SORTED
+      *           NEWMAST  NEW CLAIM MASTER, OUTPUT
+      *           REJECT2  TRANSACTIONS REJECTED HERE, OUTPUT
+      *           CTLUPDT  CONTROL TOTALS, OUTPUT
+      *****************************************************************
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT OLD-MASTER ASSIGN TO OLDMAST
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-OLD-STATUS.
+           SELECT TRAN-FILE ASSIGN TO TRANOK
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-TRN-STATUS.
+           SELECT NEW-MASTER ASSIGN TO NEWMAST
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-NEW-STATUS.
+           SELECT REJECT-FILE ASSIGN TO REJECT2
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-REJ-STATUS.
+           SELECT CONTROL-FILE ASSIGN TO CTLUPDT
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-CTL-STATUS.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  OLD-MASTER.
+       01  OLD-MASTER-REC          PIC X(80).
+       FD  TRAN-FILE.
+           COPY CLMTRN.
+       FD  NEW-MASTER.
+       01  NEW-MASTER-REC          PIC X(80).
+       FD  REJECT-FILE.
+       01  REJECT-OUT-REC          PIC X(80).
+       FD  CONTROL-FILE.
+           COPY CLMCTL.
+
+       WORKING-STORAGE SECTION.
+           COPY CLMERR.
+           COPY CLMREC.
+           COPY CLMREJ.
+       01  WS-FILE-STATUSES.
+           05  WS-OLD-STATUS       PIC X(02).
+           05  WS-TRN-STATUS       PIC X(02).
+           05  WS-NEW-STATUS       PIC X(02).
+           05  WS-REJ-STATUS       PIC X(02).
+           05  WS-CTL-STATUS       PIC X(02).
+       01  WS-KEYS.
+           05  WS-OLD-KEY          PIC X(07).
+           05  WS-TRN-KEY          PIC X(07).
+           05  WS-CURRENT-KEY      PIC X(07).
+       01  WS-CURRENT-SW           PIC X(01).
+           88  CURRENT-ACTIVE      VALUE 'Y'.
+           88  CURRENT-INACTIVE    VALUE 'N'.
+       01  WS-REASON               PIC X(02).
+       01  WS-COUNTS.
+           05  WS-READ-CT          PIC 9(05) VALUE 0.
+           05  WS-ADDED-CT         PIC 9(05) VALUE 0.
+           05  WS-CHANGED-CT       PIC 9(05) VALUE 0.
+           05  WS-DELETED-CT       PIC 9(05) VALUE 0.
+           05  WS-REJECT-CT        PIC 9(05) VALUE 0.
+           05  WS-ACCEPT-CT        PIC 9(05) VALUE 0.
+
+       PROCEDURE DIVISION.
+       0000-MAIN.
+           PERFORM 1000-INITIALIZE
+           PERFORM 2000-PROCESS-ONE-CLAIM
+               UNTIL WS-OLD-KEY = HIGH-VALUES
+                 AND WS-TRN-KEY = HIGH-VALUES
+           PERFORM 3000-TERMINATE
+           MOVE 0 TO RETURN-CODE
+           STOP RUN.
+
+       1000-INITIALIZE.
+           OPEN INPUT OLD-MASTER
+           IF WS-OLD-STATUS NOT = '00'
+               DISPLAY 'CLMUPDT OPEN FAILED OLDMAST ' WS-OLD-STATUS
+               PERFORM 9900-ABEND
+           END-IF
+           OPEN INPUT TRAN-FILE
+           IF WS-TRN-STATUS NOT = '00'
+               DISPLAY 'CLMUPDT OPEN FAILED TRANOK ' WS-TRN-STATUS
+               PERFORM 9900-ABEND
+           END-IF
+           OPEN OUTPUT NEW-MASTER REJECT-FILE CONTROL-FILE
+           IF WS-NEW-STATUS NOT = '00' OR WS-REJ-STATUS NOT = '00'
+              OR WS-CTL-STATUS NOT = '00'
+               DISPLAY 'CLMUPDT OPEN FAILED ON AN OUTPUT FILE'
+               PERFORM 9900-ABEND
+           END-IF
+           PERFORM 1100-READ-OLD-MASTER
+           PERFORM 1200-READ-TRANSACTION.
+
+       1100-READ-OLD-MASTER.
+           READ OLD-MASTER
+               AT END
+                   MOVE HIGH-VALUES TO WS-OLD-KEY
+               NOT AT END
+                   MOVE OLD-MASTER-REC (1:7) TO WS-OLD-KEY
+           END-READ.
+
+       1200-READ-TRANSACTION.
+           READ TRAN-FILE
+               AT END
+                   MOVE HIGH-VALUES TO WS-TRN-KEY
+               NOT AT END
+                   MOVE TRN-CLAIM-NO TO WS-TRN-KEY
+                   ADD 1 TO WS-READ-CT
+           END-READ.
+
+       2000-PROCESS-ONE-CLAIM.
+           IF WS-OLD-KEY < WS-TRN-KEY
+               MOVE WS-OLD-KEY TO WS-CURRENT-KEY
+           ELSE
+               MOVE WS-TRN-KEY TO WS-CURRENT-KEY
+           END-IF
+           IF WS-OLD-KEY = WS-CURRENT-KEY
+               MOVE OLD-MASTER-REC TO CLAIM-MASTER-REC
+               SET CURRENT-ACTIVE TO TRUE
+               PERFORM 1100-READ-OLD-MASTER
+           ELSE
+               SET CURRENT-INACTIVE TO TRUE
+           END-IF
+           PERFORM 2100-APPLY-TRANSACTION
+               UNTIL WS-TRN-KEY NOT = WS-CURRENT-KEY
+           IF CURRENT-ACTIVE
+               WRITE NEW-MASTER-REC FROM CLAIM-MASTER-REC
+           END-IF.
+
+       2100-APPLY-TRANSACTION.
+           EVALUATE TRUE
+               WHEN TRN-ADD
+                   PERFORM 2200-APPLY-ADD
+               WHEN TRN-CHANGE
+                   PERFORM 2300-APPLY-CHANGE
+               WHEN TRN-DELETE
+                   PERFORM 2400-APPLY-DELETE
+           END-EVALUATE
+           PERFORM 1200-READ-TRANSACTION.
+
+       2200-APPLY-ADD.
+           IF CURRENT-ACTIVE
+               MOVE RC-CLAIM-EXISTS TO WS-REASON
+               PERFORM 2900-WRITE-REJECT
+           ELSE
+               MOVE SPACES TO CLAIM-MASTER-REC
+               MOVE TRN-CLAIM-NO TO CM-CLAIM-NO
+               MOVE TRN-POLICY-NO TO CM-POLICY-NO
+               MOVE TRN-CLAIM-DATE TO CM-CLAIM-DATE
+               MOVE TRN-AMOUNT-N TO CM-AMOUNT
+               IF TRN-STATUS = SPACES
+                   MOVE 'PENDING' TO CM-STATUS
+               ELSE
+                   MOVE TRN-STATUS TO CM-STATUS
+               END-IF
+               SET CURRENT-ACTIVE TO TRUE
+               ADD 1 TO WS-ADDED-CT
+           END-IF.
+
+       2300-APPLY-CHANGE.
+           IF CURRENT-INACTIVE
+               MOVE RC-CLAIM-MISSING TO WS-REASON
+               PERFORM 2900-WRITE-REJECT
+           ELSE
+               MOVE TRN-POLICY-NO TO CM-POLICY-NO
+               MOVE TRN-CLAIM-DATE TO CM-CLAIM-DATE
+               MOVE TRN-AMOUNT-N TO CM-AMOUNT
+               IF TRN-STATUS NOT = SPACES
+                   MOVE TRN-STATUS TO CM-STATUS
+               END-IF
+               ADD 1 TO WS-CHANGED-CT
+           END-IF.
+
+       2400-APPLY-DELETE.
+           IF CURRENT-INACTIVE
+               MOVE RC-CLAIM-MISSING TO WS-REASON
+               PERFORM 2900-WRITE-REJECT
+           ELSE
+               SET CURRENT-INACTIVE TO TRUE
+               ADD 1 TO WS-DELETED-CT
+           END-IF.
+
+       2900-WRITE-REJECT.
+           MOVE SPACES TO REJECT-REC
+           MOVE TRN-SEQ TO REJ-SEQ
+           MOVE TRN-ACTION TO REJ-ACTION
+           MOVE TRN-CLAIM-NO TO REJ-CLAIM-NO
+           MOVE TRN-POLICY-NO TO REJ-POLICY-NO
+           MOVE TRN-AMOUNT TO REJ-AMOUNT
+           MOVE WS-REASON TO REJ-REASON
+           WRITE REJECT-OUT-REC FROM REJECT-REC
+           ADD 1 TO WS-REJECT-CT.
+
+       3000-TERMINATE.
+           COMPUTE WS-ACCEPT-CT = WS-ADDED-CT + WS-CHANGED-CT
+                                + WS-DELETED-CT
+           MOVE SPACES TO CONTROL-REC
+           INITIALIZE CONTROL-REC
+           MOVE 'CLMUPDT' TO CTL-STEP
+           MOVE WS-READ-CT TO CTL-READ
+           MOVE WS-ACCEPT-CT TO CTL-ACCEPTED
+           MOVE WS-REJECT-CT TO CTL-REJECTED
+           MOVE WS-ADDED-CT TO CTL-ADDED
+           MOVE WS-CHANGED-CT TO CTL-CHANGED
+           MOVE WS-DELETED-CT TO CTL-DELETED
+           WRITE CONTROL-REC
+           IF WS-CTL-STATUS NOT = '00'
+               DISPLAY 'CLMUPDT WRITE FAILED CTLUPDT ' WS-CTL-STATUS
+               PERFORM 9900-ABEND
+           END-IF
+           CLOSE OLD-MASTER TRAN-FILE NEW-MASTER REJECT-FILE
+                 CONTROL-FILE
+           DISPLAY 'CLMUPDT READ ' WS-READ-CT
+                   ' ADDED ' WS-ADDED-CT
+                   ' CHANGED ' WS-CHANGED-CT
+                   ' DELETED ' WS-DELETED-CT
+                   ' REJECTED ' WS-REJECT-CT.
+
+       9900-ABEND.
+           MOVE 16 TO RETURN-CODE
+           STOP RUN.

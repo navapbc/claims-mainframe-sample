@@ -1,0 +1,4 @@
+build/
+work/
+gui/**/bin/
+gui/**/obj/

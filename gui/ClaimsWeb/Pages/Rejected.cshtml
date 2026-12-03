@@ -1,0 +1,44 @@
+@page
+@model RejectedModel
+@{
+    ViewData["Title"] = "Rejected";
+}
+
+<h1 class="h3 mb-3">Rejected transactions</h1>
+
+<p>These transactions were refused by the last batch run. Fix the cause and send them again.</p>
+
+@if (Model.Transactions.Count == 0)
+{
+    <p>The last run rejected nothing.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <caption class="visually-hidden">Transactions rejected by the last batch run</caption>
+        <thead>
+            <tr>
+                <th scope="col">Seq</th>
+                <th scope="col">Action</th>
+                <th scope="col">Claim</th>
+                <th scope="col">Policy</th>
+                <th scope="col" class="text-end">Amount</th>
+                <th scope="col">Reason</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var transaction in Model.Transactions)
+            {
+                <tr>
+                    <td>@transaction.Sequence</td>
+                    <td>@transaction.Action</td>
+                    <td>@transaction.ClaimNo</td>
+                    <td>@transaction.PolicyNo</td>
+                    <td class="text-end">@transaction.Amount</td>
+                    <td>@transaction.ReasonCode &ndash; @transaction.Reason</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="text-muted">@Model.Transactions.Count rejected.</p>
+}

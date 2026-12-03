@@ -1,0 +1,27 @@
+@page "{id}"
+@model DetailModel
+@{
+    ViewData["Title"] = "Claim " + Model.Claim!.ClaimNo;
+}
+
+<h1 class="h3 mb-3">Claim @Model.Claim.ClaimNo</h1>
+
+<dl class="row">
+    <dt class="col-sm-3">Policy</dt>
+    <dd class="col-sm-9">@Model.Claim.PolicyNo</dd>
+    <dt class="col-sm-3">Claim date</dt>
+    <dd class="col-sm-9">@Model.Claim.ClaimDate</dd>
+    <dt class="col-sm-3">Status</dt>
+    <dd class="col-sm-9">@Model.Claim.Status</dd>
+    <dt class="col-sm-3">Amount</dt>
+    <dd class="col-sm-9">@Model.Claim.Amount.ToString("N2")</dd>
+</dl>
+
+@if (Model.Waiting.Count > 0)
+{
+    <div class="alert alert-info" role="status">
+        @Model.Waiting.Count transaction(s) for this claim are waiting for the next batch run. This page does not show their effect yet.
+    </div>
+}
+
+<p><a asp-page="/Index">Back to the claims</a></p>

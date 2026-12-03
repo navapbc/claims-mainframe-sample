@@ -1,0 +1,27 @@
+@page
+@model ReportsModel
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<h1 class="h3 mb-3">Reports</h1>
+
+<h2 class="h5">Claims status report</h2>
+@if (Model.StatusReport is null)
+{
+    <p>The report has not been produced yet.</p>
+}
+else
+{
+    <pre class="report">@Model.StatusReport</pre>
+}
+
+<h2 class="h5 mt-4">Rejected transactions report</h2>
+@if (Model.RejectReport is null)
+{
+    <p>The report has not been produced yet.</p>
+}
+else
+{
+    <pre class="report">@Model.RejectReport</pre>
+}

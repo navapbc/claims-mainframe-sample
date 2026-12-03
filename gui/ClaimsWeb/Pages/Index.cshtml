@@ -1,0 +1,40 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Claims";
+}
+
+<h1 class="h3 mb-3">Claims</h1>
+
+@if (Model.Claims.Count == 0)
+{
+    <p>There are no claims on file.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <caption class="visually-hidden">Claims on file after the last batch run</caption>
+        <thead>
+            <tr>
+                <th scope="col">Claim</th>
+                <th scope="col">Policy</th>
+                <th scope="col">Claim date</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="text-end">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var claim in Model.Claims)
+            {
+                <tr>
+                    <td><a asp-page="/Claims/Detail" asp-route-id="@claim.ClaimNo">@claim.ClaimNo</a></td>
+                    <td>@claim.PolicyNo</td>
+                    <td>@claim.ClaimDate</td>
+                    <td>@claim.Status</td>
+                    <td class="text-end">@claim.Amount.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="text-muted">@Model.Claims.Count claims, totaling @Model.Total.ToString("N2").</p>
+}

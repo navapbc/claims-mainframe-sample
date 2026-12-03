@@ -1,0 +1,48 @@
+@page
+@model PendingModel
+@{
+    ViewData["Title"] = "Waiting for the batch";
+}
+
+<h1 class="h3 mb-3">Waiting for the batch</h1>
+
+@if (TempData["Message"] is string message)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+<p>These transactions are in the daily transaction file. The next batch run will process them.</p>
+
+@if (Model.Transactions.Count == 0)
+{
+    <p>Nothing is waiting.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <caption class="visually-hidden">Transactions waiting for the next batch run</caption>
+        <thead>
+            <tr>
+                <th scope="col">Seq</th>
+                <th scope="col">Action</th>
+                <th scope="col">Claim</th>
+                <th scope="col">Policy</th>
+                <th scope="col">Claim date</th>
+                <th scope="col" class="text-end">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var transaction in Model.Transactions)
+            {
+                <tr>
+                    <td>@transaction.Sequence</td>
+                    <td>@transaction.Action</td>
+                    <td>@transaction.ClaimNo</td>
+                    <td>@transaction.PolicyNo</td>
+                    <td>@transaction.ClaimDate</td>
+                    <td class="text-end">@transaction.Amount</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
